@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Student Profile</title>
+  <style>
+    body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial; margin: 16px; background:#f7f7fb; color:#111; }
+    input, button, textarea { font: inherit; padding:8px; border-radius:6px; border:1px solid #d0d6df; }
+    .row { display:flex; gap:8px; align-items:center; margin-bottom:8px; }
+    .controls { margin-bottom:12px; }
+    iframe { width:100%; height:520px; border:1px solid #cfd8e3; border-radius:8px; background:white; }
+    pre { white-space:pre-wrap; background: #fff; padding:12px; border-radius:6px; border:1px solid #e1e6ef; max-height:360px; overflow:auto; }
+    .note { font-size:0.9rem; color:#444; }
+  </style>
+</head>
+<body>
+  <h1>Mirror / Download demo — pizzaedition.win</h1>
+  <p class="note">This page will try to fetch and display <code>https://pizzaedition.win/</code>.</p>
+
+  <div class="controls">
+    <div class="row">
+      <label for="url">URL</label>
+      <input id="url" style="flex:1" value="https://pizzaedition.win/" />
+      <button id="loadFrame">Load in iframe</button>
+      <button id="fetchHtml">Fetch HTML (download)</button>
+    </div>
+
+    <div style="margin-top:8px" class="row">
+      <label for="uploadEndpoint">Upload endpoint (optional)</label>
+      <input id="uploadEndpoint" style="flex:1" placeholder="https://yourserver.example/upload" />
+      <button id="uploadBtn">Upload fetched HTML</button>
+    </div>
+
+    <div class="row">
+      <label>Fetch status:</label>
+      <span id="status">idle</span>
+    </div>
+  </div>
+
+  <h2>Preview (iframe)</h2>
+  <iframe id="preview" sandbox="allow-forms allow-scripts allow-same-origin"></iframe>
+  <p class="note">If the iframe shows nothing, the site likely blocks framing (X-Frame-Options/CSP).</p>
+
+  <h2>Fetched HTML (live)</h2>
+  <pre id="htmlPreview">(not fetched yet)</pre>
+
+  <script>
+    const urlInput = document.getElementById('url');
+    const loadFrameBtn = document.getElementById('loadFrame');
+    const fetchHtmlBtn = document.getElementById('fetchHtml');
+    const preview = document.getElementById('preview');
+    const htmlPreview = document.getElementById('htmlPreview');
+    const status = document.getElementById('status');
+    const uploadEndpointInput = document.getElementById('uploadEndpoint');
+    const uploadBtn = document.getElementById('uploadBtn');
+
+    function setStatus(s) { status.textContent = s; }
+
+    loadFrameBtn.addEventListener('click', () => {
+      const u = urlInput.value.trim();
+      if (!u) return alert('Enter a URL first');
+      preview.src = u;
+      setStatus('iframe loaded (may still be blocked by X-Frame-Options)');
+    });
+
+    fetchHtmlBtn.addEventListener('click', async () => {
+      const u = urlInput.value.trim();
+      if (!u) return alert('Enter a URL first');
+      setStatus('fetching...');
+      htmlPreview.textContent = '(loading...)';
+      try {
+        const res = await fetch(u, { method: 'GET', mode: 'cors' });
+        if (!res.ok) {
+          setStatus('fetch failed: ' + res.status + ' ' + res.statusText);
+          htmlPreview.textContent = `ERROR: HTTP ${res.status} ${res.statusText}`;
+          return;
+        }
+        const text = await res.text();
+        htmlPreview.textContent = text.slice(0, 300000);
+        setStatus('fetched successfully');
+
+        const blob = new Blob([text], { type: 'text/html' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        const filename = (new URL(u)).hostname.replace(/[:\/\\?&=]/g,'_') + '.html';
+        a.download = filename;
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        URL.revokeObjectURL(a.href);
+        a.remove();
+        setStatus('download triggered: ' + filename);
+      } catch (err) {
+        console.error(err);
+        setStatus('fetch error — likely CORS or network error');
+        htmlPreview.textContent = 'Fetch error: ' + (err && err.message || String(err));
+      }
+    });
+
+    uploadBtn.addEventListener('click', async () => {
+      const endpoint = uploadEndpointInput.value.trim();
+      const u = urlInput.value.trim();
+      if (!endpoint) return alert('Enter an upload endpoint URL first.');
+      setStatus('fetching for upload...');
+      try {
+        const res = await fetch(u, { method: 'GET', mode: 'cors' });
+        if (!res.ok) {
+          setStatus('fetch failed: ' + res.status);
+          return;
+        }
+        const text = await res.text();
+        const fd = new FormData();
+        const filename = (new URL(u)).hostname.replace(/[:\/\\?&=]/g,'_') + '.html';
+        const blob = new Blob([text], { type: 'text/html' });
+        fd.append('file', blob, filename);
+        fd.append('source_url', u);
+
+        setStatus('uploading to ' + endpoint + ' ...');
+        const upl = await fetch(endpoint, { method: 'POST', body: fd, mode: 'cors' });
+
+        if (!upl.ok) {
+          setStatus('upload failed: ' + upl.status + ' ' + upl.statusText);
+          return;
+        }
+        setStatus('upload succeeded');
+        alert('Upload succeeded!');
+      } catch (err) {
+        console.error(err);
+        setStatus('fetch/upload error — likely CORS or network error');
+        alert('Error: ' + (err && err.message || String(err)));
+      }
+    });
+
+    window.addEventListener('load', () => {
+      preview.src = urlInput.value;
+    });
+  </script>
+</body>
+</html>
